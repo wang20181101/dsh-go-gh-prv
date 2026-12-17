@@ -1,7 +1,7 @@
 {
   "name": "dsh-go-gh-prv",
   "version": "0.3.0",
-  "description": "GitHub-prv：登录 GitHub 浏览并下载个人仓库；为 DSH Go 自动并发下载更新包并校验 SHA-256，下载后留待手动安装。",
+  "description": "GitHub提速，个人仓库，DSH Go自动更新",
   "type": "module",
   "main": "lib/index.js",
   "dsh": {
