@@ -20,7 +20,7 @@ import {
   saveBaseDir,
   validateTokenFormat,
 } from '../lib/github.js'
-import { buildFallbackView, buildView } from '../lib/view.js'
+import { buildFallbackView, buildRepoFallbackView, buildRepoView, buildView } from '../lib/view.js'
 
 function withTempHome(fn) {
   const previous = process.env.DSH_HOME
@@ -125,6 +125,12 @@ test('views expose GitHub panel and fallback', () => {
   assert.ok(text.includes('saveToken'))
   assert.ok(text.includes('logout'))
   assert.ok(text.includes('repoList'))
-  const fallback = buildFallbackView('zh-CN')
-  assert.equal(fallback.type, 'stack')
+  assert.ok(text.includes('visibilityFilter'))
+  assert.ok(text.includes('sinceFilter'))
+  assert.ok(text.includes('nextPage'))
+  const repo = buildRepoView('zh-CN')
+  assert.equal(repo.v, 2)
+  assert.ok(JSON.stringify(repo).includes('backToList'))
+  assert.equal(buildFallbackView('zh-CN').type, 'stack')
+  assert.equal(buildRepoFallbackView('zh-CN').type, 'stack')
 })
