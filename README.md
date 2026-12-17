@@ -1,6 +1,6 @@
 # GitHub-prv
 
-DSH Go 手机 App 的原生插件：管理 GitHub 个人仓库，并为 DSH Go 自动并发下载更新安装包。
+GitHub提速，个人仓库，DSH Go自动更新
 
 ## 功能
 
