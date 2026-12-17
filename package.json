@@ -1,6 +1,6 @@
 {
   "name": "dsh-go-gh-prv",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "GitHub提速，个人仓库，DSH Go自动更新，引擎重启",
   "type": "module",
   "main": "lib/index.js",
@@ -74,13 +74,12 @@
       ],
       "composer.tools": [
         {
-          "id": "open-update",
+          "id": "restart-engine",
           "label": {
-            "zh": "更新",
-            "en": "Update"
+            "zh": "引擎重启",
+            "en": "Restart"
           },
-          "icon": "download",
-          "panel": "update"
+          "icon": "restart"
         },
         {
           "id": "open-github",
