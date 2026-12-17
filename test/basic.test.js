@@ -1,0 +1,130 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import {
+  clearToken,
+  loadState,
+  readToken,
+  saveState,
+  writeHelper,
+  writeToken,
+} from '../lib/store.js'
+import {
+  friendlyGitError,
+  GitHubError,
+  mapRepo,
+  normalizeToken,
+  saveBaseDir,
+  validateTokenFormat,
+} from '../lib/github.js'
+import { buildFallbackView, buildView } from '../lib/view.js'
+
+function withTempHome(fn) {
+  const previous = process.env.DSH_HOME
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-github-test-'))
+  process.env.DSH_HOME = dir
+  try {
+    return fn(dir)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previous
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+test('store keeps token out of state and clears it on sign out', () => {
+  withTempHome(() => {
+    writeToken('ghp_test_token_1234567890', { login: 'alice', name: 'Alice' })
+    assert.equal(readToken(), 'ghp_test_token_1234567890')
+    const state = loadState()
+    assert.equal(state.login, 'alice')
+    assert.equal(state.name, 'Alice')
+    const stateRaw = fs.readFileSync(
+      path.join(process.env.DSH_HOME, 'dsh-go', 'local-github', 'state.json'),
+      'utf8',
+    )
+    assert.equal(stateRaw.includes('ghp_test_token'), false)
+    const tokenPath = path.join(process.env.DSH_HOME, 'dsh-go', 'local-github', 'token')
+    assert.equal(fs.statSync(tokenPath).mode & 0o777, 0o600)
+    clearToken()
+    assert.equal(readToken(), '')
+    assert.equal(loadState().login, '')
+  })
+})
+
+test('state and helper keep custom base directory', () => {
+  withTempHome(() => {
+    const state = loadState()
+    state.baseDir = '/tmp/custom-work'
+    saveState(state)
+    assert.equal(loadState().baseDir, '/tmp/custom-work')
+    const helper = writeHelper()
+    const text = fs.readFileSync(helper, 'utf8')
+    assert.match(text, /username=x-access-token/)
+    assert.match(text, /git credential helper/)
+    assert.equal(fs.statSync(helper).mode & 0o777, 0o700)
+    writeToken('ghp_helper_token_1234567890', { login: 'alice', name: '' })
+    const output = execFileSync(helper, ['get'], { encoding: 'utf8' })
+    assert.match(output, /username=x-access-token/)
+    assert.match(output, /password=ghp_helper_token_1234567890/)
+  })
+})
+
+test('saveBaseDir expands home and rejects empty input', () => {
+  withTempHome(() => {
+    assert.throws(() => saveBaseDir('  '), GitHubError)
+    const saved = saveBaseDir('~/workspace')
+    assert.equal(saved, path.join(os.homedir(), 'workspace'))
+    assert.equal(loadState().baseDir, saved)
+  })
+})
+
+test('token validation rejects empty and malformed tokens', () => {
+  assert.equal(normalizeToken('  ghp_abc  '), 'ghp_abc')
+  assert.throws(() => validateTokenFormat(''), /先粘贴/)
+  assert.throws(() => validateTokenFormat('short'), /格式不对/)
+  assert.throws(() => validateTokenFormat('ghp_aaaaaaaaaaaaaaaaaaaa bbbbb'), /空格或换行/)
+  assert.doesNotThrow(() => validateTokenFormat('ghp_aaaaaaaaaaaaaaaaaaaaaaaa'))
+})
+
+test('mapRepo validates repo names and maps private flag', () => {
+  const repo = mapRepo({
+    full_name: 'alice/thds_server',
+    name: 'thds_server',
+    private: true,
+    description: 'demo',
+    updated_at: '2026-12-17T10:00:00Z',
+    default_branch: 'main',
+  })
+  assert.equal(repo.private, true)
+  assert.equal(repo.fullName, 'alice/thds_server')
+  assert.equal(mapRepo({ full_name: 'alice/a/b', name: 'a/b', private: true }), null)
+  assert.equal(mapRepo({ full_name: 'alice/one', name: 'two', private: true }), null)
+  assert.equal(mapRepo({ full_name: '../evil', name: 'evil', private: true }), null)
+})
+
+test('git errors are translated to friendly messages', () => {
+  assert.equal(
+    friendlyGitError('remote: Invalid username or password.\nfatal: Authentication failed'),
+    'GitHub 认证失败，请重新登录 GitHub',
+  )
+  assert.equal(
+    friendlyGitError('fatal: could not resolve host: github.com'),
+    '连不上 GitHub，请检查网络',
+  )
+})
+
+test('views expose GitHub panel and fallback', () => {
+  const zh = buildView('zh-CN')
+  assert.equal(zh.v, 2)
+  assert.equal(zh.title, 'GitHub-prv')
+  const text = JSON.stringify(zh)
+  assert.ok(text.includes('saveToken'))
+  assert.ok(text.includes('logout'))
+  assert.ok(text.includes('repoList'))
+  const fallback = buildFallbackView('zh-CN')
+  assert.equal(fallback.type, 'stack')
+})

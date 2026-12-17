@@ -1,0 +1,105 @@
+{
+  "name": "dsh-go-gh-prv",
+  "version": "0.3.0",
+  "description": "GitHub-prv：登录 GitHub 浏览并下载个人仓库；为 DSH Go 自动并发下载更新包并校验 SHA-256，下载后留待手动安装。",
+  "type": "module",
+  "main": "lib/index.js",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0"
+  },
+  "dshGo": {
+    "v": 1,
+    "title": {
+      "zh": "GitHub-prv",
+      "en": "GitHub-prv"
+    },
+    "icon": "globe",
+    "contributes": {
+      "panels": [
+        {
+          "id": "update",
+          "title": {
+            "zh": "更新提速",
+            "en": "Update booster"
+          },
+          "icon": "download",
+          "placement": [
+            "chat.panel",
+            "features",
+            "plugin"
+          ]
+        },
+        {
+          "id": "github",
+          "title": {
+            "zh": "GitHub-prv",
+            "en": "GitHub-prv"
+          },
+          "icon": "globe",
+          "placement": [
+            "features",
+            "plugin",
+            "chat.panel"
+          ]
+        }
+      ],
+      "composer.strip": [
+        {
+          "id": "update-strip",
+          "icon": "download",
+          "text": {
+            "zh": "检查更新",
+            "en": "Check updates"
+          },
+          "panel": "update"
+        }
+      ],
+      "composer.tools": [
+        {
+          "id": "open-update",
+          "label": {
+            "zh": "更新",
+            "en": "Update"
+          },
+          "icon": "download",
+          "panel": "update"
+        },
+        {
+          "id": "open-github",
+          "label": {
+            "zh": "gh-prv",
+            "en": "gh-prv"
+          },
+          "icon": "globe",
+          "panel": "github"
+        }
+      ]
+    }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wang20181101/dsh-go-gh-prv.git"
+  },
+  "homepage": "https://github.com/wang20181101/dsh-go-gh-prv#readme",
+  "keywords": [
+    "dsh-plugin",
+    "dsh-bundle",
+    "github",
+    "gh-prv",
+    "release",
+    "update",
+    "apk"
+  ],
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ]
+}
