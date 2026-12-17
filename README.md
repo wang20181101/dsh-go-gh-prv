@@ -9,8 +9,9 @@ GitHub提速，个人仓库，DSH Go自动更新，引擎重启
 - 点击仓库进入独立详情页，查看分支、目录与文件并下载。
 - 支持本机引擎重启（受 App 自动重启规则保护，10 分钟内最多 3 次）。
 - 浅克隆 + 部分克隆 + 稀疏检出下载仓库或单个文件夹；跟踪提交，识别远端更新。
-- DSH Go 更新包：8 路并发 Range 下载，失败重试并回退镜像，完成后校验 SHA-256。
-- 打开 DSH Go 时自动检查更新；有新版本时在后台下载到 `/sdcard/Download/DSH-Go/`，不自动安装，由用户手动安装。
+- 手机端更新提速：从 DSH Go 官方 GitHub Release 的 `update.json` 读取 Android arm64 APK，8 路并发 Range 下载并校验 SHA-256。
+- 电脑端更新提速（Windows）：从 DSH Go 官方 GitHub Releases API 找最新 Windows x64 zip 和 SHA-256，下载校验到 `Downloads/DSH-Go`；和手机 APK 更新分开，不混下。不会自动替换正在运行的程序。
+- 打开手机 DSH Go 时自动检查更新；有新版本时在后台下载到 `/sdcard/Download/DSH-Go/`，不自动安装，由用户手动安装。
 
 ## 安装与使用
 
@@ -21,7 +22,7 @@ GitHub提速，个人仓库，DSH Go自动更新，引擎重启
 ## 数据与网络
 
 - GitHub 仓库信息通过 GitHub REST API 获取；仓库下载使用 GitHub 与本地 `git`。
-- 更新清单来自 `https://dl.chimneys.ai/update.json`，失败时回退 GitHub Release；安装包仅保存到手机下载目录，不执行安装。
+- 手机端更新清单来自 DSH Go 官方 GitHub Release 的 `update.json`；Windows 端更新从同一官方仓库的 GitHub Releases 获取 Windows zip。更新包只保存到下载目录，不自动执行安装或替换。
 - 下载失败时自动重试，并回退到 GitHub 与 gh-proxy 下载地址；校验不通过的安装包会被删除。
 
 ## 兼容版本
