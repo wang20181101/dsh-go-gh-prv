@@ -46,6 +46,19 @@
             "plugin",
             "chat.panel"
           ]
+        },
+        {
+          "id": "repo",
+          "title": {
+            "zh": "仓库",
+            "en": "Repository"
+          },
+          "icon": "folder",
+          "placement": [
+            "chat.panel",
+            "features",
+            "plugin"
+          ]
         }
       ],
       "composer.strip": [
