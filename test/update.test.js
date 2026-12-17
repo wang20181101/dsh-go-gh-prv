@@ -93,6 +93,7 @@ test('plugin auto-downloads a newer release and reports done without installing'
     globalThis.fetch = originalFetch
     delete process.env.DSH_HOME
     delete process.env.DSH_UPDATE_BOOSTER_DIR
+    delete process.env.DSH_UPDATE_BOOSTER_NOTICE_MS
     await server.close()
     await rm(home, { recursive: true, force: true })
     await rm(destDir, { recursive: true, force: true })
@@ -113,6 +114,7 @@ test('plugin stays idle when the installed app is already the manifest version',
   }
   process.env.DSH_HOME = home
   process.env.DSH_UPDATE_BOOSTER_DIR = destDir
+  process.env.DSH_UPDATE_BOOSTER_NOTICE_MS = '600'
   try {
     const { registerUpdate } = await import(`../lib/update.js?case=${Date.now()}-current`)
     let stripFn
@@ -125,7 +127,9 @@ test('plugin stays idle when the installed app is already the manifest version',
     }
     registerUpdate(ctx)
     stripFn({}, (payload) => events.push(payload), { locale: 'zh-CN' })
-    await waitFor(() => events.some((e) => e.text === '已是最新版'), 10000)
+    await waitFor(() => events.some((e) => e?.text === '已是最新版'), 10000)
+    await waitFor(() => events.some((e) => e === null), 5000)
+    assert.equal(events.at(-1), null)
     const files = await import('node:fs/promises').then((m) => m.readdir(destDir))
     assert.deepEqual(files, [])
     for (const fn of cleanup) fn()
