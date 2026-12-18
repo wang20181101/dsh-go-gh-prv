@@ -15,6 +15,7 @@ import {
 import {
   friendlyGitError,
   GitHubError,
+  isGitHubUrl,
   mapRepo,
   normalizeToken,
   saveBaseDir,
@@ -115,6 +116,16 @@ test('git errors are translated to friendly messages', () => {
     friendlyGitError('fatal: could not resolve host: github.com'),
     '连不上 GitHub，请检查网络',
   )
+})
+
+test('GitHub links allow profiles, repositories and pull requests', () => {
+  assert.equal(isGitHubUrl('https://github.com/wang20181101'), true)
+  assert.equal(isGitHubUrl('https://github.com/wang20181101/dshgo-phone-host'), true)
+  assert.equal(isGitHubUrl('https://github.com/wang20181101/dshgo-phone-host/pull/12'), true)
+  assert.equal(isGitHubUrl('https://github.com/wang20181101/dshgo-phone-host/pull/12?diff=split'), true)
+  assert.equal(isGitHubUrl('https://evil.example/wang20181101'), false)
+  assert.equal(isGitHubUrl('https://github.com/'), false)
+  assert.equal(isGitHubUrl('http://github.com/wang20181101'), false)
 })
 
 test('views expose GitHub panel and fallback', () => {
