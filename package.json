@@ -1,7 +1,7 @@
 {
   "name": "dsh-go-gh-prv",
-  "version": "0.3.6",
-  "description": "GitHub提速，个人仓库，DSH Go自动更新，引擎重启",
+  "version": "0.3.7",
+  "description": "GitHub提速·仓库，DSH Go引擎重启·自动更新",
   "type": "module",
   "main": "lib/index.js",
   "dsh": {

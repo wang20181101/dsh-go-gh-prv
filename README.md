@@ -1,6 +1,6 @@
 # GitHub-prv
 
-GitHub提速，个人仓库，DSH Go自动更新，引擎重启
+GitHub提速·仓库，DSH Go引擎重启·自动更新
 
 ## 功能
 
