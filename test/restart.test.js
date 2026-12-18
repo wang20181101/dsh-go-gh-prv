@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MIN_ENGINE_UPTIME_SEC, prepareEngineRestart, RESTART_WINDOW_MS } from '../lib/restart.js'
+import { prepareEngineRestart, RESTART_COOLDOWN_SEC, RESTART_WINDOW_MS, restartCooldownRemainingMs } from '../lib/restart.js'
 
 function withTempHome(fn) {
   const previous = process.env.DSH_HOME
@@ -31,7 +31,7 @@ test('engine restart schedules a non-zero exit after recording the attempt', asy
     const result = prepareEngineRestart({
       exists: () => true,
       now,
-      uptime: () => MIN_ENGINE_UPTIME_SEC + 5,
+      uptime: () => RESTART_COOLDOWN_SEC + 5,
       baseDelayMs: 5,
       exit: (code) => { exitCode = code },
     })
@@ -51,7 +51,7 @@ test('engine restart schedules a non-zero exit after recording the attempt', asy
   }))
 })
 
-test('engine restart waits until the engine is past the safe uptime threshold', () => {
+test('engine restart is refused inside the one-minute cooldown instead of waiting it out', () => {
   withTempHome(() => {
     const result = prepareEngineRestart({
       exists: () => true,
@@ -60,9 +60,14 @@ test('engine restart waits until the engine is past the safe uptime threshold', 
       baseDelayMs: 5,
       exit: () => {},
     })
-    assert.equal(result.ok, true)
-    assert.equal(result.waitMs, (MIN_ENGINE_UPTIME_SEC - 10) * 1000)
-    assert.equal(result.delayMs, (MIN_ENGINE_UPTIME_SEC - 10) * 1000)
+    assert.equal(result.ok, false)
+    assert.equal(result.code, 'cooldown')
+    assert.equal(result.retryMs, (RESTART_COOLDOWN_SEC - 10) * 1000)
+    assert.equal(restartCooldownRemainingMs({ uptime: () => 0 }), RESTART_COOLDOWN_SEC * 1000)
+    assert.equal(restartCooldownRemainingMs({ uptime: () => RESTART_COOLDOWN_SEC }), 0)
+    // A refused request must not consume a restart slot.
+    const file = path.join(process.env.DSH_HOME, 'dsh-go', 'local-github', 'engine-restarts.json')
+    assert.equal(fs.existsSync(file), false)
   })
 })
 

@@ -32,6 +32,11 @@ async function startServer(manifestUrlPort) {
   return { port: server.address().port, close: () => new Promise((r) => server.close(r)) }
 }
 
+async function enableAuto(home) {
+  await mkdir(path.join(home, 'dsh-go', 'local-github'), { recursive: true })
+  await writeFile(path.join(home, 'dsh-go', 'local-github', 'update-prefs.json'), JSON.stringify({ autoUpdate: true }))
+}
+
 function waitFor(predicate, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
     const started = Date.now()
@@ -49,6 +54,7 @@ test('plugin auto-downloads a newer release and reports done without installing'
   const destDir = await mkdtemp(path.join(tmpdir(), 'booster-dest-'))
   await mkdir(path.join(home, 'dsh-app'), { recursive: true })
   await writeFile(path.join(home, 'dsh-app', 'diagnostics.md'), '- App：1.0.0+1 · 1.0.0 · 1\n')
+  await enableAuto(home)
   const server = await startServer(0)
   const originalFetch = globalThis.fetch
   globalThis.fetch = (input, init) => {
@@ -105,6 +111,7 @@ test('plugin stays idle when the installed app is already the manifest version',
   const destDir = await mkdtemp(path.join(tmpdir(), 'booster-dest-'))
   await mkdir(path.join(home, 'dsh-app'), { recursive: true })
   await writeFile(path.join(home, 'dsh-app', 'diagnostics.md'), '- App：9.9.9+1 · 9.9.9 · 1\n')
+  await enableAuto(home)
   const server = await startServer(0)
   const originalFetch = globalThis.fetch
   globalThis.fetch = (input, init) => {
@@ -149,6 +156,7 @@ test('plugin waits silently without network and retries after GitHub becomes rea
   const destDir = await mkdtemp(path.join(tmpdir(), 'booster-dest-'))
   await mkdir(path.join(home, 'dsh-app'), { recursive: true })
   await writeFile(path.join(home, 'dsh-app', 'diagnostics.md'), '- App：1.0.0+1 · 1.0.0 · 1\n')
+  await enableAuto(home)
   const server = await startServer(0)
   const originalFetch = globalThis.fetch
   let online = false
@@ -205,6 +213,66 @@ test('plugin waits silently without network and retries after GitHub becomes rea
     delete process.env.DSH_UPDATE_BOOSTER_DIR
     delete process.env.DSH_UPDATE_BOOSTER_RETRY_MS
     delete process.env.DSH_UPDATE_BOOSTER_RETRY_MAX_MS
+    await server.close()
+    await rm(home, { recursive: true, force: true })
+    await rm(destDir, { recursive: true, force: true })
+  }
+})
+
+
+test('auto update defaults to off; turning the switch on starts checking and downloading', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'booster-home-'))
+  const destDir = await mkdtemp(path.join(tmpdir(), 'booster-dest-'))
+  await mkdir(path.join(home, 'dsh-app'), { recursive: true })
+  await writeFile(path.join(home, 'dsh-app', 'diagnostics.md'), '- App：1.0.0+1 · 1.0.0 · 1\n')
+  const server = await startServer(0)
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (input, init) => {
+    const url = String(input)
+    if (url.startsWith('https://dl.chimneys.ai/update.json')) return originalFetch(`http://127.0.0.1:${server.port}/update.json`, { ...init, signal: undefined })
+    return originalFetch(input, init)
+  }
+  process.env.DSH_HOME = home
+  process.env.DSH_UPDATE_BOOSTER_DIR = destDir
+  try {
+    const { registerUpdate } = await import(`../lib/update.js?case=${Date.now()}-default-off`)
+    let panelDef
+    let stripFn
+    const cleanup = []
+    const events = { panels: [], strips: [] }
+    const ctx = {
+      effect(fn) { const d = fn(); if (typeof d === 'function') cleanup.push(d); return d },
+      inject(_deps, cb) { cb(ctx) },
+      dshGo: {
+        panel(_id, def) { panelDef = def },
+        strip(_id, fn) { stripFn = fn },
+      },
+    }
+    registerUpdate(ctx)
+    const panelDispose = panelDef.data({}, (payload) => events.panels.push(payload), { locale: 'zh-CN' })
+    const stripDispose = stripFn({}, (payload) => events.strips.push(payload), { locale: 'zh-CN' })
+    assert.equal(events.panels.at(-1).autoUpdate, false)
+    assert.match(events.panels.at(-1).hint, /自动更新已关闭/)
+    await new Promise((r) => setTimeout(r, 2500))
+    assert.equal(events.panels.some((p) => p.statusText === '更新包已下好' || p.statusText === '正在下载'), false)
+    assert.deepEqual(await import('node:fs/promises').then((m) => m.readdir(destDir)), [])
+
+    const result = panelDef.actions.toggleAuto({}, { value: { value: true }, locale: 'zh-CN' })
+    assert.ok(result)
+    assert.equal(JSON.parse(await readFile(path.join(home, 'dsh-go', 'local-github', 'update-prefs.json'), 'utf8')).autoUpdate, true)
+    await waitFor(() => events.panels.some((p) => p.statusText === '更新包已下好'), 20000)
+    assert.equal((await stat(path.join(destDir, 'dsh-go-9.9.9-arm64.apk'))).size, data.length)
+
+    const view = panelDef.view({}, { locale: 'zh-CN' })
+    assert.equal(view.v, 2)
+    assert.ok(JSON.stringify(view).includes('"type":"toggle"'))
+    panelDispose?.()
+    stripDispose?.()
+    for (const fn of cleanup) fn()
+  } finally {
+    globalThis.fetch = originalFetch
+    delete process.env.DSH_HOME
+    delete process.env.DSH_UPDATE_BOOSTER_DIR
     await server.close()
     await rm(home, { recursive: true, force: true })
     await rm(destDir, { recursive: true, force: true })
