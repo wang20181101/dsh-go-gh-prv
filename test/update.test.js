@@ -128,7 +128,8 @@ test('plugin stays idle when the installed app is already the manifest version',
     registerUpdate(ctx)
     stripFn({}, (payload) => events.push(payload), { locale: 'zh-CN' })
     await waitFor(() => events.some((e) => e?.text === '已是最新版'), 10000)
-    await waitFor(() => events.some((e) => e?.text === ''), 5000)
+    const currentIndex = events.map((e) => e?.text).lastIndexOf('已是最新版')
+    await waitFor(() => events.some((e, index) => index > currentIndex && e?.text === ''), 5000)
     assert.equal(events.at(-1).text, '')
     const files = await import('node:fs/promises').then((m) => m.readdir(destDir))
     assert.deepEqual(files, [])
@@ -137,6 +138,73 @@ test('plugin stays idle when the installed app is already the manifest version',
     globalThis.fetch = originalFetch
     delete process.env.DSH_HOME
     delete process.env.DSH_UPDATE_BOOSTER_DIR
+    await server.close()
+    await rm(home, { recursive: true, force: true })
+    await rm(destDir, { recursive: true, force: true })
+  }
+})
+
+test('plugin waits silently without network and retries after GitHub becomes reachable', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'booster-home-'))
+  const destDir = await mkdtemp(path.join(tmpdir(), 'booster-dest-'))
+  await mkdir(path.join(home, 'dsh-app'), { recursive: true })
+  await writeFile(path.join(home, 'dsh-app', 'diagnostics.md'), '- App：1.0.0+1 · 1.0.0 · 1\n')
+  const server = await startServer(0)
+  const originalFetch = globalThis.fetch
+  let online = false
+  globalThis.fetch = (input, init) => {
+    const url = String(input)
+    if (url.includes('/update.json') || url.includes('/releases/latest/download/update.json')) {
+      if (!online) {
+        return Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }))
+      }
+      return originalFetch(`http://127.0.0.1:${server.port}/update.json`, { ...init, signal: undefined })
+    }
+    return originalFetch(input, init)
+  }
+  process.env.DSH_HOME = home
+  process.env.DSH_UPDATE_BOOSTER_DIR = destDir
+  process.env.DSH_UPDATE_BOOSTER_RETRY_MS = '150'
+  process.env.DSH_UPDATE_BOOSTER_RETRY_MAX_MS = '300'
+  try {
+    const { registerUpdate } = await import(`../lib/update.js?case=${Date.now()}-offline`)
+    let panelDef
+    let stripFn
+    const cleanup = []
+    const events = { panels: [], strips: [] }
+    const ctx = {
+      effect(fn) { const d = fn(); if (typeof d === 'function') cleanup.push(d); return d },
+      inject(_deps, cb) { cb(ctx) },
+      dshGo: {
+        panel(_id, def) { panelDef = def },
+        strip(_id, fn) { stripFn = fn },
+      },
+    }
+    registerUpdate(ctx)
+    const panelDispose = panelDef.data({}, (payload) => events.panels.push(payload), { locale: 'zh-CN' })
+    const stripDispose = stripFn({}, (payload) => events.strips.push(payload), { locale: 'zh-CN' })
+
+    await waitFor(() => events.panels.some((p) => p.statusText === '等待网络连接'), 10000)
+    assert.equal(events.strips.some((s) => /失败/.test(s.text || '')), false)
+    assert.equal(events.strips.every((s) => s.text === ''), true)
+    assert.match(events.panels.at(-1).hint, /连不上 GitHub/)
+
+    online = true
+    await waitFor(() => events.panels.some((p) => p.statusText === '更新包已下好'), 15000)
+    assert.ok(events.strips.some((s) => s.text === '更新已下好·点我'))
+    assert.equal(events.strips.some((s) => /失败/.test(s.text || '')), false)
+    const file = path.join(destDir, 'dsh-go-9.9.9-arm64.apk')
+    assert.equal((await stat(file)).size, data.length)
+
+    panelDispose?.()
+    stripDispose?.()
+    for (const fn of cleanup) fn()
+  } finally {
+    globalThis.fetch = originalFetch
+    delete process.env.DSH_HOME
+    delete process.env.DSH_UPDATE_BOOSTER_DIR
+    delete process.env.DSH_UPDATE_BOOSTER_RETRY_MS
+    delete process.env.DSH_UPDATE_BOOSTER_RETRY_MAX_MS
     await server.close()
     await rm(home, { recursive: true, force: true })
     await rm(destDir, { recursive: true, force: true })

@@ -13,6 +13,8 @@ GitHub提速，个人仓库，DSH Go自动更新，引擎重启
 - 手机端更新提速：从 DSH Go 官方 GitHub Release 的 `update.json` 读取 Android arm64 APK，8 路并发 Range 下载并校验 SHA-256。
 - 电脑端更新提速（Windows）：从 DSH Go 官方 GitHub Releases API 找最新 Windows x64 zip 和 SHA-256，下载校验到 `Downloads/DSH-Go`；和手机 APK 更新分开，不混下。不会自动替换正在运行的程序。
 - 打开手机 DSH Go 时自动检查更新；有新版本时在后台下载到 `/sdcard/Download/DSH-Go/`，不自动安装，由用户手动安装。
+- 启动时连不上 GitHub 不显示失败状态条，静默等待并自动重试；连上后自动检查并更新。
+- 更新清单优先走官方镜像 `dl.chimneys.ai`，失败时回退 GitHub Release 与 `gh-proxy`；下载继续使用 8 路并发和 SHA-256 校验。
 
 ## 安装与使用
 
