@@ -114,3 +114,27 @@ test('restart requests during the cooldown are refused, never deferred until the
   assert.equal(accepted.ok, true)
   assert.equal(prepared, 1)
 })
+
+
+test('local plugin change notification respects the auto-restart switch', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'sched-home3-'))
+  process.env.DSH_HOME = home
+  try {
+    const { ctx } = fakeCtx()
+    let prepared = 0
+    const sched = createRestartScheduler(ctx, {
+      cooldownRemaining: () => 0,
+      prepare: () => { prepared += 1; return { ok: true, delayMs: 700, waitMs: 0, cancel: () => {} } },
+    })
+    assert.equal(sched.notifyPluginChange().code, 'disabled')
+    assert.equal(prepared, 0)
+    await mkdir(path.join(home, 'dsh-go', 'local-github'), { recursive: true })
+    await writeFile(path.join(home, 'dsh-go', 'local-github', 'update-prefs.json'), JSON.stringify({ autoRestart: true }))
+    assert.equal(sched.notifyPluginChange().ok, true)
+    assert.equal(prepared, 1)
+    sched.cancel()
+  } finally {
+    delete process.env.DSH_HOME
+    await rm(home, { recursive: true, force: true })
+  }
+})
