@@ -6,7 +6,13 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { parseLatestArm64, downloadFile } from '../lib/update-download.js'
+import {
+  isConnectionError,
+  parseLatestArm64,
+  parseLatestWindows,
+  fetchLatestWindowsManifest,
+  downloadFile,
+} from '../lib/update-download.js'
 
 function sha256(buf) {
   return createHash('sha256').update(buf).digest('hex')
@@ -146,4 +152,70 @@ test('downloadFile rejects on checksum mismatch and removes the final file', asy
     await server.close()
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('parseLatestWindows reads zip and exe entries and builds the release URL', () => {
+  const zip = parseLatestWindows({
+    version: '2.1.1+12182256',
+    tag: 'v2.1.1',
+    assets: {
+      'windows-x64': {
+        name: 'dsh-go-windows-x64-2.1.1.zip',
+        size: 102574741,
+        sha256: 'a'.repeat(64),
+      },
+    },
+  })
+  assert.equal(zip.version, '2.1.1')
+  assert.equal(zip.tag, 'v2.1.1')
+  assert.equal(zip.url, 'https://github.com/ccch1mneyyy/dsh-Go/releases/download/v2.1.1/dsh-go-windows-x64-2.1.1.zip')
+  const exe = parseLatestWindows({
+    version: '2.1.1',
+    assets: {
+      'windows-x64': {
+        name: 'dsh-go-windows-x64-2.1.1-setup.exe',
+        size: 69637036,
+        sha256: 'b'.repeat(64),
+        url: 'https://dl.chimneys.ai/dsh-go-windows-x64-2.1.1-setup.exe',
+      },
+    },
+  })
+  assert.equal(exe.url, 'https://dl.chimneys.ai/dsh-go-windows-x64-2.1.1-setup.exe')
+  assert.throws(() => parseLatestWindows({ version: '2.1.1', assets: { 'windows-x64': { name: 'bad.apk', size: 1, sha256: 'c'.repeat(64) } } }), /文件名/)
+})
+
+test('fetchLatestWindowsManifest falls back to the next manifest mirror', async () => {
+  const originalFetch = globalThis.fetch
+  const manifest = {
+    version: '9.9.9+1',
+    tag: 'v9.9.9',
+    assets: {
+      'windows-x64': {
+        name: 'dsh-go-windows-x64-9.9.9-setup.exe',
+        size: 100,
+        sha256: 'd'.repeat(64),
+      },
+    },
+  }
+  const calls = []
+  globalThis.fetch = async (url) => {
+    calls.push(String(url))
+    if (calls.length === 1) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } })
+    return new Response(JSON.stringify(manifest), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  try {
+    const { latest, source } = await fetchLatestWindowsManifest({ urls: ['https://a.test/update.json', 'https://b.test/update.json'] })
+    assert.equal(calls.length, 2)
+    assert.equal(source, 'https://b.test/update.json')
+    assert.equal(latest.version, '9.9.9')
+    assert.equal(latest.name, 'dsh-go-windows-x64-9.9.9-setup.exe')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('isConnectionError distinguishes network failures from manifest errors', () => {
+  assert.equal(isConnectionError(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } })), true)
+  assert.equal(isConnectionError(new Error('HTTP 503')), true)
+  assert.equal(isConnectionError(new Error('更新清单格式不对')), false)
 })
