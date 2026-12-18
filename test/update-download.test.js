@@ -154,22 +154,22 @@ test('downloadFile rejects on checksum mismatch and removes the final file', asy
   }
 })
 
-test('parseLatestWindows reads zip and exe entries and builds the release URL', () => {
-  const zip = parseLatestWindows({
-    version: '2.1.1+12182256',
+test('parseLatestWindows reads the installer exe and rejects the portable zip', () => {
+  const exe = parseLatestWindows({
+    version: '2.1.1',
     tag: 'v2.1.1',
     assets: {
       'windows-x64': {
-        name: 'dsh-go-windows-x64-2.1.1.zip',
-        size: 102574741,
-        sha256: 'a'.repeat(64),
+        name: 'dsh-go-windows-x64-2.1.1-setup.exe',
+        size: 69637036,
+        sha256: 'b'.repeat(64),
       },
     },
   })
-  assert.equal(zip.version, '2.1.1')
-  assert.equal(zip.tag, 'v2.1.1')
-  assert.equal(zip.url, 'https://github.com/ccch1mneyyy/dsh-Go/releases/download/v2.1.1/dsh-go-windows-x64-2.1.1.zip')
-  const exe = parseLatestWindows({
+  assert.equal(exe.version, '2.1.1')
+  assert.equal(exe.tag, 'v2.1.1')
+  assert.equal(exe.url, 'https://github.com/ccch1mneyyy/dsh-Go/releases/download/v2.1.1/dsh-go-windows-x64-2.1.1-setup.exe')
+  const custom = parseLatestWindows({
     version: '2.1.1',
     assets: {
       'windows-x64': {
@@ -180,7 +180,8 @@ test('parseLatestWindows reads zip and exe entries and builds the release URL', 
       },
     },
   })
-  assert.equal(exe.url, 'https://dl.chimneys.ai/dsh-go-windows-x64-2.1.1-setup.exe')
+  assert.equal(custom.url, 'https://dl.chimneys.ai/dsh-go-windows-x64-2.1.1-setup.exe')
+  assert.throws(() => parseLatestWindows({ version: '2.1.1', assets: { 'windows-x64': { name: 'dsh-go-windows-x64-2.1.1.zip', size: 102574741, sha256: 'a'.repeat(64) } } }), /文件名/)
   assert.throws(() => parseLatestWindows({ version: '2.1.1', assets: { 'windows-x64': { name: 'bad.apk', size: 1, sha256: 'c'.repeat(64) } } }), /文件名/)
 })
 
