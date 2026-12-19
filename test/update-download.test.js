@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import {
+  extractReleaseNotes,
   isConnectionError,
+  notesToChildren,
   parseLatestArm64,
   parseLatestWindows,
   fetchLatestWindowsManifest,
@@ -72,6 +74,77 @@ test('parseLatestArm64 reads the arm64 asset from update.json', () => {
   assert.equal(latest.name, 'dsh-go-2.1.0-arm64.apk')
   assert.equal(latest.size, 288475392)
   assert.equal(latest.url, 'https://dl.chimneys.ai/download/2.1.0/dsh-go-2.1.0-arm64.apk')
+  assert.equal(latest.notes, null)
+})
+
+test('parseLatestArm64 keeps zh/en release notes from notesByLocale', () => {
+  const manifest = {
+    version: '2.1.2+12190815',
+    tag: 'v2.1.2',
+    notesByLocale: { zh: '#### 新功能\n\n- 一键安装器', en: '#### New Features\n\n- One-click installer' },
+    assets: {
+      arm64: {
+        name: 'dsh-go-2.1.2-arm64.apk',
+        size: 10,
+        sha256: 'a'.repeat(64),
+      },
+    },
+  }
+  const latest = parseLatestArm64(manifest)
+  assert.deepEqual(latest.notes, {
+    zh: '#### 新功能\n\n- 一键安装器',
+    en: '#### New Features\n\n- One-click installer',
+  })
+})
+
+test('extractReleaseNotes falls back to splitting the bilingual notes Markdown', () => {
+  const notes = extractReleaseNotes({
+    notes: '### 中文\n\n中文简介。\n\n### English\n\nEnglish summary.',
+  })
+  assert.equal(notes.zh, '中文简介。')
+  assert.equal(notes.en, 'English summary.')
+})
+
+test('extractReleaseNotes prefers notesByLocale over the full text', () => {
+  const notes = extractReleaseNotes({
+    notesByLocale: { zh: '来自本地化字段' },
+    notes: '### 中文\n\n来自全文。\n\n### English\n\nFrom full text.',
+  })
+  assert.equal(notes.zh, '来自本地化字段')
+  assert.equal(notes.en, 'From full text.')
+})
+
+test('extractReleaseNotes clips each language to 4000 characters', () => {
+  const notes = extractReleaseNotes({ notesByLocale: { zh: '好'.repeat(4500) } })
+  assert.equal(notes.zh.length, 4000)
+  assert.equal(notes.en, undefined)
+})
+
+test('extractReleaseNotes returns null when no notes are present', () => {
+  assert.equal(extractReleaseNotes({}), null)
+  assert.equal(extractReleaseNotes({ notes: '' }), null)
+  assert.equal(extractReleaseNotes(null), null)
+})
+
+test('notesToChildren turns headings, bullets and paragraphs into text rows', () => {
+  const children = notesToChildren(
+    '这是 `2.1.1` 之后的更新。\n\n#### 新功能\n\n- **一键安装器**（[详情](https://example.test)）\n  - 支持静默升级\n\n#### 修复\n\n- 退出时不再残留进程',
+  )
+  assert.deepEqual(children, [
+    { type: 'text', text: '这是 2.1.1 之后的更新。', tone: 'muted' },
+    { type: 'text', text: '新功能', style: { weight: 'semibold' } },
+    { type: 'text', text: '• 一键安装器（详情）' },
+    { type: 'text', text: '· 支持静默升级' },
+    { type: 'text', text: '修复', style: { weight: 'semibold' } },
+    { type: 'text', text: '• 退出时不再残留进程' },
+  ])
+})
+
+test('notesToChildren caps rows at 24', () => {
+  const markdown = Array.from({ length: 40 }, (_, i) => `- 第 ${i + 1} 项`).join('\n')
+  const children = notesToChildren(markdown)
+  assert.equal(children.length, 24)
+  assert.equal(children[23].text, '• 第 24 项')
 })
 
 test('downloadFile fetches ranges in parallel and verifies sha256', async () => {

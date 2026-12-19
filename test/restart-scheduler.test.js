@@ -33,7 +33,7 @@ test('manual restart waits for the running reply to finish, then arms, and can b
   assert.equal(sched.snapshot().phase, 'waiting')
   fire('api-session/status', 's1', false)
   assert.equal(prepared, 1)
-  assert.equal(sched.snapshot().phase, 'scheduled')
+  assert.equal(sched.snapshot().phase, 'preparing')
   assert.equal(sched.cancel(), true)
   assert.equal(cancelled, 1)
   assert.equal(sched.snapshot().pending, false)
@@ -84,7 +84,7 @@ test('auto restart waits for replies already running when a plugin update needs 
     assert.equal(sched.snapshot().phase, 'waiting')
     fire('api-session/status', 's1', false)
     assert.equal(prepared, 1)
-    assert.equal(sched.snapshot().phase, 'scheduled')
+    assert.equal(sched.snapshot().phase, 'preparing')
   } finally {
     delete process.env.DSH_HOME
     await rm(home, { recursive: true, force: true })
@@ -133,6 +133,57 @@ test('local plugin change notification respects the auto-restart switch', async 
     assert.equal(sched.notifyPluginChange().ok, true)
     assert.equal(prepared, 1)
     sched.cancel()
+  } finally {
+    delete process.env.DSH_HOME
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+
+test('plugin-update restart shows the plugin notice for 2s, then a 10-second countdown, and can be paused', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'sched-home4-'))
+  process.env.DSH_HOME = home
+  try {
+    await mkdir(path.join(home, 'dsh-go', 'local-github'), { recursive: true })
+    await writeFile(path.join(home, 'dsh-go', 'local-github', 'update-prefs.json'), JSON.stringify({ autoRestart: true }))
+    const { ctx, fire } = fakeCtx()
+    let nowMs = 1_000_000
+    let tick = null
+    let prepareOptions = null
+    let cancelled = 0
+    const sched = createRestartScheduler(ctx, {
+      cooldownRemaining: () => 0,
+      now: () => nowMs,
+      prepareMs: 2000,
+      countdownMs: 10000,
+      setTimer: (fn) => { tick = fn; return { unref() {} } },
+      clearTimer: () => { tick = null },
+      prepare: (opts) => {
+        prepareOptions = opts
+        return { ok: true, delayMs: opts?.baseDelayMs ?? 700, waitMs: 0, cancel: () => { cancelled += 1 } }
+      },
+    })
+    fire('plugin-manager/operation', { phase: 'settled', application: 'restart-required', changed: true, target: 'dsh-go-view', version: '0.3.5' })
+    assert.equal(prepareOptions.baseDelayMs, 12000)
+    assert.equal(sched.snapshot().phase, 'preparing')
+    assert.equal(sched.snapshot().plugin, 'dsh-go-view')
+    assert.equal(sched.snapshot().version, '0.3.5')
+    nowMs += 1000
+    tick()
+    assert.equal(sched.snapshot().phase, 'preparing')
+    nowMs += 1000
+    tick()
+    assert.equal(sched.snapshot().phase, 'countdown')
+    assert.equal(sched.snapshot().countdown, 10)
+    assert.equal(sched.snapshot().countdownTotal, 10)
+    nowMs += 3000
+    tick()
+    assert.equal(sched.snapshot().countdown, 7)
+    // pause cancels both the pending timer and the countdown ticker
+    assert.equal(sched.cancel(), true)
+    assert.equal(cancelled, 1)
+    assert.equal(sched.snapshot().pending, false)
+    assert.equal(tick, null)
   } finally {
     delete process.env.DSH_HOME
     await rm(home, { recursive: true, force: true })

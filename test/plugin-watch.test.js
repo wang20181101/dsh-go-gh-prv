@@ -17,6 +17,7 @@ function tempProfile() {
   fs.writeFileSync(path.join(profile, 'package.json'), JSON.stringify({
     dependencies: { a: 'link:./plugins/a', b: 'file:' + b, c: '^1.0.0' },
   }))
+  fs.writeFileSync(path.join(a, 'package.json'), JSON.stringify({ name: 'plugin-a', version: '0.1.0' }))
   fs.writeFileSync(path.join(a, 'lib', 'index.js'), 'export const v = 1\n')
   fs.writeFileSync(path.join(a, '.git', 'HEAD'), 'ref: refs/heads/main\n')
   fs.writeFileSync(path.join(b, 'lib', 'index.js'), 'export const v = 1\n')
@@ -33,7 +34,8 @@ test('watcher only reports stable changes in linked plugin files', () => {
     assert.equal(fingerprintDir(a), before)
 
     let calls = 0
-    const watcher = createPluginWatcher({ profileDir: profile, onChange: () => { calls += 1 } })
+    let changes = null
+    const watcher = createPluginWatcher({ profileDir: profile, onChange: (list) => { calls += 1; changes = list } })
     assert.equal(watcher.checkNow(), false)
     assert.equal(calls, 0)
 
@@ -44,6 +46,11 @@ test('watcher only reports stable changes in linked plugin files', () => {
     assert.equal(calls, 1)
     assert.equal(watcher.checkNow(), false)
     assert.equal(calls, 1)
+
+    fs.writeFileSync(path.join(a, 'package.json'), JSON.stringify({ name: 'plugin-a', version: '0.2.0' }))
+    assert.equal(watcher.checkNow(), false)
+    assert.equal(watcher.checkNow(), true)
+    assert.deepEqual({ name: changes[0].name, version: changes[0].version, previousVersion: changes[0].previousVersion }, { name: 'plugin-a', version: '0.2.0', previousVersion: '0.1.0' })
 
     const w2 = createPluginWatcher({ profileDir: profile })
     w2.checkNow()

@@ -13,6 +13,7 @@ import {
   writeToken,
 } from '../lib/store.js'
 import {
+  fetchLatestRelease,
   friendlyGitError,
   GitHubError,
   isGitHubUrl,
@@ -105,6 +106,50 @@ test('mapRepo validates repo names and maps private flag', () => {
   assert.equal(mapRepo({ full_name: 'alice/a/b', name: 'a/b', private: true }), null)
   assert.equal(mapRepo({ full_name: 'alice/one', name: 'two', private: true }), null)
   assert.equal(mapRepo({ full_name: '../evil', name: 'evil', private: true }), null)
+})
+
+test('fetchLatestRelease maps the latest release fields', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    assert.equal(String(url), 'https://api.github.com/repos/alice/thds_server/releases/latest')
+    return new Response(JSON.stringify({
+      tag_name: 'v1.4.33',
+      name: 'THDS 1.4.33',
+      body: '### 中文\n\n更新说明。\n\n### English\n\nRelease notes.',
+      published_at: '2026-12-18T08:00:00Z',
+      html_url: 'https://github.com/alice/thds_server/releases/tag/v1.4.33',
+    }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  try {
+    const release = await fetchLatestRelease('ghp_test', 'alice/thds_server')
+    assert.equal(release.tag, 'v1.4.33')
+    assert.equal(release.name, 'THDS 1.4.33')
+    assert.ok(release.body.includes('### 中文'))
+    assert.equal(release.publishedAt, '2026-12-18T08:00:00Z')
+    assert.equal(release.htmlUrl, 'https://github.com/alice/thds_server/releases/tag/v1.4.33')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('fetchLatestRelease returns null when the repository has no releases', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 })
+  try {
+    assert.equal(await fetchLatestRelease('ghp_test', 'alice/empty-repo'), null)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('fetchLatestRelease surfaces other errors as GitHubError', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({ message: 'Bad credentials' }), { status: 401 })
+  try {
+    await assert.rejects(fetchLatestRelease('bad', 'alice/private-repo'), GitHubError)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
 
 test('git errors are translated to friendly messages', () => {
