@@ -1,6 +1,6 @@
 {
   "name": "dsh-go-gh-prv",
-  "version": "0.3.18",
+  "version": "0.3.19",
   "description": "GitHub提速、个人仓库，DSH Go自动更新、引擎重启",
   "type": "module",
   "main": "lib/index.js",
@@ -54,6 +54,19 @@
             "en": "Repository"
           },
           "icon": "folder",
+          "placement": [
+            "chat.panel",
+            "features",
+            "plugin"
+          ]
+        },
+        {
+          "id": "experience",
+          "title": {
+            "zh": "经验项目",
+            "en": "Experience"
+          },
+          "icon": "book",
           "placement": [
             "chat.panel",
             "features",
