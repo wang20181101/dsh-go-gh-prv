@@ -63,8 +63,8 @@
         {
           "id": "experience",
           "title": {
-            "zh": "经验项目",
-            "en": "Experience"
+            "zh": "AI 经验迁移",
+            "en": "AI experience"
           },
           "icon": "book",
           "placement": [

@@ -129,5 +129,5 @@ test('experience views expose private/public choice and creation form', () => {
   const form = view.children.find((child) => child.type === 'form')
   assert.equal(form.submit, 'createExperience')
   const fallback = buildExperienceFallbackView('en')
-  assert.equal(fallback.title, 'Experience project')
+  assert.equal(fallback.title, 'AI experience')
 })

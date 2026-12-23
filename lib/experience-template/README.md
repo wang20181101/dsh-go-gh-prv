@@ -1,6 +1,6 @@
 # AI 经验库
 
-跨 AI 经验库模板（由 DSH Go 的 GitHub-prv 插件创建）。
+跨 AI 经验库模板（由 DSH Go 的 GitHub-prv 插件「AI 经验迁移」创建）——把经验迁移到任何智能体：DeepSeek、豆包、Claude、GPT、Gemini… 都能读取和同步。
 
 - 使用与迁移说明：[说明.md](说明.md)
 - 格式规范：[格式规范.md](格式规范.md)
