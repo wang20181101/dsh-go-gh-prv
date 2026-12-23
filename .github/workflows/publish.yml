@@ -30,4 +30,12 @@ jobs:
           fi
       - name: Publish package
         if: steps.published.outputs.exists != 'true'
-        run: npm publish --provenance --access public
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          npm publish --provenance --access public || {
+            if npm view "dsh-go-gh-prv@$VERSION" version >/dev/null 2>&1; then
+              echo "Version $VERSION is already published; skipping."
+              exit 0
+            fi
+            exit 1
+          }
