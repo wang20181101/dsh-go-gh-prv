@@ -144,6 +144,8 @@ test('plugin updates list installed plugin latest version and market notes first
   assert.match(zh.pluginSummaryText, /可更新 1 个/)
   assert.match(zh.pluginList[0].title, /演示插件 v1\.0\.0 → v1\.1\.0/)
   assert.equal(zh.pluginListChildren[0].type, 'list')
+  assert.equal(zh.pluginListChildren[2].type, 'collapsible')
+  assert.match(zh.pluginListChildren[2].label, /演示插件/)
   assert.equal(zh.pluginDetailTitle.includes('插件'), true)
   assert.match(zh.pluginDetailTitle, /来自市场/)
   assert.match(zh.pluginDetailText, /市场更新说明/)
@@ -193,7 +195,10 @@ test('updating a plugin shows progress, triggers restart scheduling and re-check
   assert.match(zh.pluginStatusText, /插件更新完成（1\/1）/)
   assert.equal(zh.pluginPercent, 100)
   assert.equal(zh.pluginDetailTitle, '暂无数据')
-  assert.equal(zh.pluginListChildren.length, 0)
+  assert.equal(zh.pluginListChildren.length, 1)
+  assert.equal(zh.pluginListChildren[0].type, 'actions')
+  assert.equal(zh.pluginListChildren[0].items[0].label, '暂无数据')
+  assert.equal(zh.pluginListChildren[0].items[0].action, 'checkPlugins')
 })
 
 test('auto plugin update toggle persists preference and updates automatically', async () => {
@@ -233,6 +238,28 @@ test('failed plugin update reports failure without scheduling restart', async ()
   const zh = controller.data('zh-CN')
   assert.match(zh.pluginStatusText, /插件更新失败/)
   assert.ok(zh.pluginCaption.includes('安装失败原因') || zh.pluginCaption.length > 0)
+})
+
+test('plugin update list never includes GitHub-prv itself (self update handled by App market)', async () => {
+  const home = tempHome()
+  const handlers = new Map()
+  const manager = {
+    async listBundles() {
+      return [
+        { name: 'dsh-go-gh-prv', installed: true, source: '0.3.23', update: 'registry', official: false, version: '0.3.23' },
+        { name: 'demo-plugin', installed: true, source: '1.0.0', update: 'registry', official: false, version: '1.0.0' },
+      ]
+    },
+    async listVersions(name) {
+      return { status: 'listed', installed: name === 'dsh-go-gh-prv' ? '0.3.23' : '1.0.0', registry: null, attempts: [], versions: [{ version: name === 'dsh-go-gh-prv' ? '0.3.24' : '1.1.0', bundle: true, tags: ['latest'], prerelease: false }] }
+    },
+    async updateBundle() { throw new Error('should not be called') },
+  }
+  const ctx = { pluginManager: manager, on(e, f) { (handlers.get(e) ?? handlers.set(e, []).get(e)).push(f) }, effect(fn) { return fn() }, inject(_d, cb) { cb(ctx) } }
+  const controller = createPluginUpdates({ ctx, fetchImpl: async () => okJson(marketIndex), homeDir: home, getToken: () => '', now: () => Date.now() })
+  const res = await controller.checkForUpdates({ force: true })
+  assert.deepEqual(res.updates.map((u) => u.name), ['demo-plugin'])
+  assert.match(controller.data('zh-CN').pluginHint, /GitHub-prv 自身更新/)
 })
 
 test('update panel exposes plugin update section and data bindings', async () => {
@@ -294,7 +321,7 @@ test('update panel exposes plugin update section and data bindings', async () =>
     const view = panelDef.view({}, { locale: 'zh-CN' })
     const toggles = view.children.filter((node) => node.type === 'toggle').map((node) => node.bind)
     assert.deepEqual(toggles.slice(0, 3), ['data.autoUpdate', 'data.autoPluginUpdate', 'data.autoRestart'])
-    assert.ok(view.children.some((node) => node.type === 'collapsible' && node.label?.$ === 'data.pluginDetailTitle'))
+    assert.ok(view.children.some((node) => node.type === 'stack' && node.children?.$ === 'data.pluginListChildren'))
     assert.ok(view.children.some((node) => node.type === 'progress' && node.value?.$ === 'data.pluginPercent'))
     dispose?.()
     for (const fn of cleanup) fn()
