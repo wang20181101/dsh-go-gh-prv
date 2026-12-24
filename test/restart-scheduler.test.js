@@ -189,3 +189,27 @@ test('plugin-update restart shows the plugin notice for 2s, then a 10-second cou
     await rm(home, { recursive: true, force: true })
   }
 })
+
+test('a new running reply during preparing or countdown defers the restart until it finishes', async () => {
+  const { ctx, fire } = fakeCtx()
+  let prepared = 0
+  let cancelled = 0
+  const sched = createRestartScheduler(ctx, {
+    cooldownRemaining: () => 0,
+    prepare: () => { prepared += 1; return { ok: true, delayMs: 700, waitMs: 0, cancel: () => { cancelled += 1 } } },
+  })
+  fire('api-session/status', 's1', true)
+  assert.equal(sched.request('manual').waiting, true)
+  fire('api-session/status', 's1', false)
+  assert.equal(prepared, 1)
+  assert.equal(sched.snapshot().phase, 'preparing')
+  // 用户在倒计时/准备期间发来新消息：撤回本次退出并回到等待
+  fire('api-session/status', 's1', true)
+  assert.equal(cancelled, 1)
+  assert.equal(sched.snapshot().phase, 'waiting')
+  assert.equal(sched.snapshot().pending, true)
+  fire('api-session/status', 's1', false)
+  assert.equal(prepared, 2)
+  assert.equal(sched.snapshot().phase, 'preparing')
+  sched.cancel()
+})
