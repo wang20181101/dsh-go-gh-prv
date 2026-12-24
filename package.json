@@ -1,7 +1,7 @@
 {
   "name": "dsh-go-gh-prv",
-  "version": "0.3.21",
-  "description": "GitHub提速、个人仓库，DSH Go自动更新、插件更新后等回复结束自动重启（支持本地插件 git pull）、AI 经验迁移（一键新建私人/公开经验库）",
+  "version": "0.3.22",
+  "description": "GitHub提速、个人仓库，DSH Go自动更新、插件更新提速（市场/GitHub 更新说明、自动更新与进度条）、插件更新后等回复结束自动重启（支持本地插件 git pull）、AI 经验迁移（一键新建私人/公开经验库）",
   "type": "module",
   "main": "lib/index.js",
   "dsh": {
