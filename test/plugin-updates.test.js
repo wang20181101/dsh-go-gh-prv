@@ -197,9 +197,10 @@ test('updating a plugin shows progress, triggers restart scheduling and re-check
   assert.equal(zh.pluginPercent, 100)
   assert.equal(zh.pluginDetailTitle, '暂无数据')
   assert.equal(zh.pluginListChildren.length, 1)
-  assert.equal(zh.pluginListChildren[0].type, 'actions')
-  assert.equal(zh.pluginListChildren[0].items[0].label, '暂无数据')
-  assert.equal(zh.pluginListChildren[0].items[0].action, 'checkPlugins')
+  assert.equal(zh.pluginListChildren[0].type, 'collapsible')
+  assert.equal(zh.pluginListChildren[0].label, '暂无数据')
+  assert.equal(zh.pluginActionItems.length, 1)
+  assert.equal(zh.pluginActionItems[0].action, 'checkPlugins')
 })
 
 test('auto plugin update toggle persists preference and updates automatically', async () => {
@@ -321,7 +322,10 @@ test('GitHub-prv self update updates files in place without uninstall and shows 
   assert.deepEqual(calls.restart[0].info, { plugin: 'GitHub-prv', version: '0.3.24', previousVersion: '0.3.23' })
   const finalData = controller.data('zh-CN')
   assert.match(finalData.pluginStatusText, /插件更新完成（1\/1）/)
-  assert.equal(finalData.pluginListChildren[0].items[0].label, '暂无数据')
+  assert.equal(finalData.pluginListChildren[0].type, 'collapsible')
+  assert.equal(finalData.pluginListChildren[0].label, '暂无数据')
+  assert.equal(finalData.pluginActionItems.length, 1)
+  assert.equal(finalData.pluginActionItems[0].action, 'checkPlugins')
 })
 
 test('update panel exposes plugin update section and data bindings', async () => {
