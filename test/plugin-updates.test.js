@@ -293,3 +293,22 @@ test('update panel exposes plugin update section and data bindings', async () =>
     globalThis.fetch = originalFetch
   }
 })
+
+test('createPluginUpdates tolerates Cordis direct service access throwing before inject', async () => {
+  const home = tempHome()
+  const manager = {
+    async listBundles() { return [] },
+    async listVersions() { return { status: 'listed', installed: '1.0.0', versions: [] } },
+  }
+  const injectedCtx = { pluginManager: manager, on() {}, effect() {}, inject() {} }
+  const ctx = {
+    get() { return undefined },
+    get pluginManager() { throw new Error('cannot get property "pluginManager" without inject') },
+    on() {},
+    effect(fn) { const d = fn(); return d },
+    inject(deps, cb) { cb(injectedCtx) },
+  }
+  const controller = createPluginUpdates({ ctx, fetchImpl: async () => { throw new Error('no net') }, homeDir: home, getToken: () => '' })
+  assert.equal(controller.state.supported, true)
+  assert.equal(controller.state.manager, manager)
+})
