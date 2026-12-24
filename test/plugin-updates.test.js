@@ -143,6 +143,8 @@ test('plugin updates list installed plugin latest version and market notes first
   assert.equal(zh.autoPluginUpdate, false)
   assert.match(zh.pluginSummaryText, /可更新 1 个/)
   assert.match(zh.pluginList[0].title, /演示插件 v1\.0\.0 → v1\.1\.0/)
+  assert.equal(zh.pluginListChildren[0].type, 'list')
+  assert.equal(zh.pluginDetailTitle.includes('插件'), true)
   assert.match(zh.pluginDetailTitle, /来自市场/)
   assert.match(zh.pluginDetailText, /市场更新说明/)
   const en = controller.data('en-US')
@@ -190,6 +192,8 @@ test('updating a plugin shows progress, triggers restart scheduling and re-check
   const zh = controller.data('zh-CN')
   assert.match(zh.pluginStatusText, /插件更新完成（1\/1）/)
   assert.equal(zh.pluginPercent, 100)
+  assert.equal(zh.pluginDetailTitle, '暂无数据')
+  assert.equal(zh.pluginListChildren.length, 0)
 })
 
 test('auto plugin update toggle persists preference and updates automatically', async () => {
