@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -240,26 +241,87 @@ test('failed plugin update reports failure without scheduling restart', async ()
   assert.ok(zh.pluginCaption.includes('安装失败原因') || zh.pluginCaption.length > 0)
 })
 
-test('plugin update list never includes GitHub-prv itself (self update handled by App market)', async () => {
+test('GitHub-prv self update updates files in place without uninstall and shows progress', async () => {
   const home = tempHome()
+  const target = path.join(home, 'profiles', 'web', 'node_modules', 'dsh-go-gh-prv')
+  fs.mkdirSync(path.join(target, 'lib'), { recursive: true })
+  fs.writeFileSync(path.join(target, 'package.json'), JSON.stringify({ name: 'dsh-go-gh-prv', version: '0.3.23' }))
+  fs.writeFileSync(path.join(target, 'lib', 'index.js'), 'old')
+
+  const tarball = Buffer.from('fake-tarball-bytes')
+  const integrity = 'sha512-' + createHash('sha512').update(tarball).digest('base64')
   const handlers = new Map()
+  const calls = { updateBundle: 0, restart: [] }
   const manager = {
     async listBundles() {
-      return [
-        { name: 'dsh-go-gh-prv', installed: true, source: '0.3.23', update: 'registry', official: false, version: '0.3.23' },
-        { name: 'demo-plugin', installed: true, source: '1.0.0', update: 'registry', official: false, version: '1.0.0' },
-      ]
+      return [{ name: 'dsh-go-gh-prv', installed: true, source: '0.3.23', update: 'registry', official: false, version: '0.3.23', meta: { title: { zh: 'GitHub-prv', en: 'GitHub-prv' } } }]
     },
-    async listVersions(name) {
-      return { status: 'listed', installed: name === 'dsh-go-gh-prv' ? '0.3.23' : '1.0.0', registry: null, attempts: [], versions: [{ version: name === 'dsh-go-gh-prv' ? '0.3.24' : '1.1.0', bundle: true, tags: ['latest'], prerelease: false }] }
+    async listVersions() {
+      return {
+        status: 'listed',
+        installed: '0.3.23',
+        registry: null,
+        attempts: [],
+        versions: [{ version: '0.3.24', bundle: true, tags: ['latest'], prerelease: false }],
+      }
     },
-    async updateBundle() { throw new Error('should not be called') },
+    async updateBundle() { calls.updateBundle += 1; throw new Error('self update must not uninstall') },
   }
-  const ctx = { pluginManager: manager, on(e, f) { (handlers.get(e) ?? handlers.set(e, []).get(e)).push(f) }, effect(fn) { return fn() }, inject(_d, cb) { cb(ctx) } }
-  const controller = createPluginUpdates({ ctx, fetchImpl: async () => okJson(marketIndex), homeDir: home, getToken: () => '', now: () => Date.now() })
-  const res = await controller.checkForUpdates({ force: true })
-  assert.deepEqual(res.updates.map((u) => u.name), ['demo-plugin'])
-  assert.match(controller.data('zh-CN').pluginHint, /GitHub-prv 自身更新/)
+  const fetchImpl = async (url) => {
+    const u = String(url)
+    if (u.startsWith('https://dl.chimneys.ai/market/index.json')) return okJson({ format: 1, plugins: [] })
+    if (u.startsWith('https://go.chimneys.ai/market/index.json')) return okJson({ format: 1, plugins: [] })
+    if (/dsh-go-gh-prv$/.test(u) || u.endsWith('dsh-go-gh-prv')) {
+      return okJson({
+        name: 'dsh-go-gh-prv',
+        versions: { '0.3.24': { dist: { tarball: 'https://registry.example/dsh-go-gh-prv-0.3.24.tgz', integrity } } },
+      })
+    }
+    if (u === 'https://registry.example/dsh-go-gh-prv-0.3.24.tgz') {
+      return new Response(tarball, { status: 200, headers: { 'content-length': String(tarball.length) } })
+    }
+    throw new Error('unexpected url ' + u)
+  }
+  const extractTarball = async (_tgz, destDir) => {
+    const pkgDir = path.join(destDir, 'package')
+    fs.mkdirSync(path.join(pkgDir, 'lib'), { recursive: true })
+    fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: 'dsh-go-gh-prv', version: '0.3.24' }))
+    fs.writeFileSync(path.join(pkgDir, 'lib', 'index.js'), 'new')
+    fs.writeFileSync(path.join(pkgDir, 'lib', 'added.js'), 'added-file')
+  }
+  const ctx = {
+    pluginManager: manager,
+    on(e, f) { if (!handlers.has(e)) handlers.set(e, []); handlers.get(e).push(f) },
+    effect(fn) { return fn() },
+    inject(_d, cb) { cb(ctx) },
+  }
+  const restartScheduler = { notifyPluginChange: (reason, info) => { calls.restart.push({ reason, info }); return { ok: true } } }
+  const onChangeLog = []
+  const controller = createPluginUpdates({
+    ctx,
+    restartScheduler,
+    onChange: () => onChangeLog.push(controller.data('zh-CN')),
+    fetchImpl,
+    extractTarball,
+    homeDir: home,
+    getToken: () => '',
+  })
+  const check = await controller.checkForUpdates({ force: true })
+  assert.equal(check.updates.length, 1)
+  assert.equal(check.updates[0].name, 'dsh-go-gh-prv')
+  const result = await controller.updatePlugins(['dsh-go-gh-prv'])
+  assert.equal(result.updated, 1)
+  assert.equal(calls.updateBundle, 0)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(target, 'package.json'), 'utf8')).version, '0.3.24')
+  assert.equal(fs.readFileSync(path.join(target, 'lib', 'index.js'), 'utf8'), 'new')
+  assert.equal(fs.readFileSync(path.join(target, 'lib', 'added.js'), 'utf8'), 'added-file')
+  assert.ok(onChangeLog.some((data) => data.pluginPercent > 5 && data.pluginPercent < 100))
+  assert.equal(calls.restart.length, 1)
+  assert.equal(calls.restart[0].reason, 'plugin-update')
+  assert.deepEqual(calls.restart[0].info, { plugin: 'GitHub-prv', version: '0.3.24', previousVersion: '0.3.23' })
+  const finalData = controller.data('zh-CN')
+  assert.match(finalData.pluginStatusText, /插件更新完成（1\/1）/)
+  assert.equal(finalData.pluginListChildren[0].items[0].label, '暂无数据')
 })
 
 test('update panel exposes plugin update section and data bindings', async () => {
