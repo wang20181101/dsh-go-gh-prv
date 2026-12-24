@@ -150,7 +150,6 @@ test('plugin updates list installed plugin latest version and market notes first
   assert.ok(zh.pluginPercent >= 0)
   const view = controller.viewChildren({ locale: 'zh-CN' })
   assert.ok(view.some((node) => node.type === 'progress'))
-  assert.ok(view.some((node) => node.type === 'toggle' && node.onChange === 'toggleAutoPlugins'))
 })
 
 test('plugin update notes fall back to the plugin GitHub release when market is unavailable', async () => {
@@ -285,6 +284,8 @@ test('update panel exposes plugin update section and data bindings', async () =>
     assert.equal(typeof panelDef.actions.updateAllPlugins, 'function')
     assert.equal(typeof panelDef.actions.toggleAutoPlugins, 'function')
     const view = panelDef.view({}, { locale: 'zh-CN' })
+    const toggles = view.children.filter((node) => node.type === 'toggle').map((node) => node.bind)
+    assert.deepEqual(toggles.slice(0, 3), ['data.autoUpdate', 'data.autoPluginUpdate', 'data.autoRestart'])
     assert.ok(view.children.some((node) => node.type === 'collapsible' && node.label?.$ === 'data.pluginDetailTitle'))
     assert.ok(view.children.some((node) => node.type === 'progress' && node.value?.$ === 'data.pluginPercent'))
     dispose?.()
